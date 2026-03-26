@@ -1,0 +1,122 @@
+import React, { useState } from 'react';
+import { 
+  Calculator, CreditCard, CheckCircle, XCircle, User, 
+  DollarSign, Calendar, Percent, FileText, 
+  RefreshCcw, Landmark, Download 
+} from 'lucide-react';
+import { jsPDF } from 'jspdf';
+import 'jspdf-autotable';
+
+const formatCPF = (v) => v.replace(/\D/g, '').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})/, '$1-$2').replace(/(-\d{2})\d+?$/, '$1');
+const formatCurrency = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+
+export default function App() {
+  const [cpf, setCpf] = useState('');
+  const [nome, setNome] = useState('');
+  const [renda, setRenda] = useState(0);
+  const [valor, setValor] = useState(0);
+  const [meses, setMeses] = useState(12);
+  const [loading, setLoading] = useState(false);
+  const [res, setRes] = useState(null);
+
+  const simular = (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setTimeout(() => {
+      const taxa = 0.0289;
+      const pmt = valor * ((taxa * Math.pow(1 + taxa, meses)) / (Math.pow(1 + taxa, meses) - 1));
+      const limite = renda * 0.3;
+      setRes({
+        aprovado: pmt <= limite,
+        parcela: pmt,
+        limite,
+        total: pmt * meses,
+        juros: (pmt * meses) - valor,
+        dados: { nome, cpf, valor, meses }
+      });
+      setLoading(false);
+    }, 800);
+  };
+
+  const baixarPDF = () => {
+    const doc = new jsPDF();
+    doc.setFontSize(18);
+    doc.text("Simulação de Empréstimo", 14, 20);
+    doc.autoTable({
+      startY: 30,
+      head: [['Campo', 'Descrição']],
+      body: [
+        ['Cliente', res.dados.nome],
+        ['CPF', res.dados.cpf],
+        ['Status', res.aprovado ? 'APROVADO' : 'REPROVADO'],
+        ['Parcela', formatCurrency(res.parcela)],
+        ['Total a Pagar', formatCurrency(res.total)],
+      ],
+      headStyles: { fillColor: res.aprovado ? [34, 197, 94] : [239, 68, 68] }
+    });
+    doc.save(`Simulacao_${res.dados.nome}.pdf`);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100 p-4 md:p-8 font-sans text-slate-900">
+      <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col md:flex-row">
+        
+        <div className="w-full md:w-1/2 p-8 border-r border-slate-100">
+          <div className="flex items-center gap-2 mb-6 text-blue-600">
+            <Landmark size={28} />
+            <h1 className="text-2xl font-bold">CredSim</h1>
+          </div>
+          
+          <form onSubmit={simular} className="space-y-4">
+            <input type="text" placeholder="Nome" className="w-full p-2 border rounded" required onChange={e => setNome(e.target.value)} />
+            <input type="text" placeholder="CPF" value={cpf} className="w-full p-2 border rounded" required onChange={e => setCpf(formatCPF(e.target.value))} />
+            <div>
+              <label className="text-xs text-slate-500">Renda Mensal (R$)</label>
+              <input type="number" className="w-full p-2 border rounded" required onChange={e => setRenda(e.target.value)} />
+            </div>
+            <div>
+              <label className="text-xs text-slate-500">Valor do Empréstimo (R$)</label>
+              <input type="number" className="w-full p-2 border rounded" required onChange={e => setValor(e.target.value)} />
+            </div>
+            <select className="w-full p-2 border rounded" onChange={e => setMeses(Number(e.target.value))}>
+              <option value="12">12 meses</option>
+              <option value="24">24 meses</option>
+              <option value="48">48 meses</option>
+            </select>
+            <button className="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition">
+              {loading ? "Processando..." : "Simular Agora"}
+            </button>
+          </form>
+        </div>
+
+        <div className="w-full md:w-1/2 bg-slate-50 p-8 flex flex-col justify-center">
+          {!res ? (
+            <div className="text-center opacity-40">
+              <Calculator size={64} className="mx-auto mb-4" />
+              <p>Preencha os dados para analisar</p>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              <div className={`p-4 rounded-xl border-2 ${res.aprovado ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                <div className="flex items-center gap-2 mb-2">
+                  {res.aprovado ? <CheckCircle className="text-green-600" /> : <XCircle className="text-red-600" />}
+                  <h2 className="font-bold text-lg">{res.aprovado ? "Aprovado!" : "Reprovado"}</h2>
+                </div>
+                <p className="text-sm">{res.aprovado ? "Sua margem permite este crédito." : "A parcela excede 30% da sua renda."}</p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between"><span>Parcela Mensal:</span><strong>{formatCurrency(res.parcela)}</strong></div>
+                <div className="flex justify-between"><span>Total Final:</span><strong>{formatCurrency(res.total)}</strong></div>
+              </div>
+
+              <button onClick={baixarPDF} className="w-full flex items-center justify-center gap-2 bg-slate-800 text-white py-3 rounded-lg hover:bg-slate-900 transition">
+                <Download size={20} /> Baixar PDF
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
